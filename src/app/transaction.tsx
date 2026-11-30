@@ -1,6 +1,6 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
 import { DateField } from '@/components/date-field';
@@ -22,6 +22,7 @@ import type { TransactionType } from '@/db/types';
 import { splitCategories } from '@/lib/categories';
 import { today } from '@/lib/dates';
 import { parseAmount, toInputString } from '@/lib/money';
+import { matchAccount, parseBankSms, smsNote } from '@/lib/sms-parse';
 import { useSettings } from '@/providers/settings';
 import { space } from '@/theme/tokens';
 
@@ -35,7 +36,8 @@ export default function TransactionScreen() {
   const router = useRouter();
   const db = useSQLiteContext();
   const { colors, currency } = useSettings();
-  const params = useLocalSearchParams<{ id?: string }>();
+  // `sms`: a bank alert to pre-fill from (the SMS suggestion notification or a meropaisa://transaction?sms= link).
+  const params = useLocalSearchParams<{ id?: string; sms?: string }>();
   const id = params.id ? Number(params.id) : undefined;
 
   const [type, setType] = useState<TransactionType>('expense');
@@ -51,6 +53,10 @@ export default function TransactionScreen() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [ready, setReady] = useState(id === undefined);
+  const [smsText, setSmsText] = useState('');
+  const [smsOpen, setSmsOpen] = useState(false);
+  const [smsStatus, setSmsStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const smsLinkApplied = useRef(false);
 
   const { data: lists } = useQuery(async (database) => {
     const [accounts, categories, labels] = await Promise.all([
@@ -95,6 +101,34 @@ export default function TransactionScreen() {
   );
   // Default to the first account so the most common entry needs no extra tap.
   const effectiveAccountId = accountId ?? accounts[0]?.id ?? null;
+
+  const fillFromSms = (text: string) => {
+    const parsed = parseBankSms(text, currency, today());
+    if (!parsed) {
+      setSmsStatus({ ok: false, text: 'No debit or credit amount found in this message. Enter the details yourself.' });
+      return;
+    }
+    setType(parsed.type);
+    setCategoryId(null);
+    setCategoryQuery('');
+    setAmountText(toInputString(parsed.amount, currency));
+    setOccurredOn(parsed.occurredOn);
+    setNote(smsNote(parsed));
+    const matched = matchAccount(accounts, parsed, text);
+    if (matched !== null) setAccountId(matched);
+    setError(null);
+    setSmsOpen(false);
+    setSmsStatus({ ok: true, text: 'Filled from a bank SMS. Check the details and pick a category before saving.' });
+  };
+
+  // Apply a linked SMS once the accounts are loaded, so the account can be matched.
+  useEffect(() => {
+    if (id !== undefined || !params.sms || !lists || smsLinkApplied.current) return;
+    smsLinkApplied.current = true;
+    fillFromSms(params.sms);
+    // fillFromSms reads the current lists; it must run only once per link.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, params.sms, lists]);
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
@@ -169,6 +203,12 @@ export default function TransactionScreen() {
         <Screen>
           <Segmented options={TYPES} value={type} onChange={changeType} />
 
+          {smsStatus ? (
+            <Text variant="caption" color={smsStatus.ok ? 'textSecondary' : 'expense'}>
+              {smsStatus.text}
+            </Text>
+          ) : null}
+
           <View style={styles.amount}>
             <Text variant="label" color="textSecondary">
               Amount ({currency})
@@ -182,7 +222,7 @@ export default function TransactionScreen() {
               placeholder="0"
               placeholderTextColor={colors.textTertiary}
               keyboardType="decimal-pad"
-              autoFocus={id === undefined}
+              autoFocus={id === undefined && !params.sms}
               selectTextOnFocus
               accessibilityLabel="Amount"
               style={[styles.amountInput, { color: amountColor }]}
@@ -287,6 +327,24 @@ export default function TransactionScreen() {
             </Field>
           ) : null}
 
+          {id === undefined ? (
+            smsOpen ? (
+              <Field label="Bank SMS">
+                <Input
+                  value={smsText}
+                  onChangeText={setSmsText}
+                  placeholder="Paste a debit or credit alert"
+                  multiline
+                  accessibilityLabel="Bank SMS text"
+                  style={styles.smsInput}
+                />
+                <Button title="Fill from SMS" variant="secondary" disabled={!smsText.trim()} onPress={() => fillFromSms(smsText)} />
+              </Field>
+            ) : (
+              <Button title="Fill from a bank SMS" variant="ghost" onPress={() => setSmsOpen(true)} />
+            )
+          ) : null}
+
           <Field label="Date">
             <DateField value={occurredOn} onChange={setOccurredOn} />
           </Field>
@@ -350,6 +408,7 @@ const styles = StyleSheet.create({
     textAlignVertical: 'center',
     includeFontPadding: false,
   },
+  smsInput: { minHeight: 96, textAlignVertical: 'top' },
   labelRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
 });

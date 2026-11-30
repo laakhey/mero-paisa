@@ -12,6 +12,7 @@ All data lives in a local SQLite database on the device and the app works fully 
 - **Overview** — total balance across accounts, this month's income / spending / net, spending breakdown, budget status and recent activity.
 - **Transactions** — expenses, income and transfers between accounts; grouped by day with daily net, month navigation, type and label filters, and search across notes, categories, labels and accounts. The entry form offers the four most-used categories as quick picks and reaches the rest by search.
 - **Split bills** — groups of named people (they need no app or account) for a trip, flat or dinner. Add bills split equally, by amount or by shares; see who owes whom with debts simplified to the fewest payments; mark payments as paid; share a text summary to any chat app. Your own share can be added to your personal expenses automatically and stays in step with the bill. No limits, no ads; synced and backed up like everything else.
+- **Bank SMS suggestions** — on Android builds, an opt-in setting (*Settings → Suggest from bank SMS*) turns each new incoming bank or wallet alert (debited / credited / paid / received) into a notification; tapping it opens a pre-filled transaction (type, amount, date, account, payee) to review and save. Only new messages are read, never the inbox, and nothing is stored or uploaded. Everywhere else (Expo Go, iOS, web) *Fill from a bank SMS* in the transaction form takes a pasted message, and a `meropaisa://transaction?sms=<url-encoded text>` link does the same (for example from an iOS Shortcuts automation). Dates in BS (2083-08-12) are converted to AD.
 - **Labels** — free-form tags (`#vacation`, `#work-trip`) that cut across categories; add them while entering a transaction, filter Activity by them, manage them in Settings.
 - **Budgets** — monthly limit per category with progress, amount left, over-budget warnings and a suggested daily allowance for the rest of the month.
 - **Reports** — swipe left or right (or use the arrows) to change month; six-month income vs. expense trend, net cash flow, savings rate, needs / wants / savings & debt as a share of income against the 50/30/20 guide, and a per-category breakdown. Tap a category for its details: month total vs. the previous month, budget progress, a six-month trend (tap a bar to jump to that month) and its dated transactions.
@@ -115,7 +116,10 @@ src/
     seed.ts            Default categories/accounts and sample data
     types.ts           Domain types
   sync/                Supabase client, Google sign-in, sync engine and provider
-  lib/                 Pure helpers: money, dates, csv, export (unit tested)
+  lib/                 Pure helpers: money, dates, csv, export, sms-parse (unit tested)
+  hooks/               Shared hooks, incl. the bank-SMS suggestions switch
+modules/
+  sms-listener/        Local Expo module (Android only): SMS receiver + suggestion notification
   providers/           Settings + theme context
   theme/tokens.ts      Colours, spacing, radii, typography
 ```
@@ -131,6 +135,8 @@ src/
 - **Two file formats, two jobs**: the JSON backup is a complete, exact copy and restoring it *replaces* everything; the CSV carries transactions only (no opening balances, budgets, colours or icons) and importing it *adds* to what is there. Use the backup to move or recover the app, the CSV for spreadsheets.
 
 ## Releasing
+
+The Android build declares `RECEIVE_SMS`, which Google Play restricts: before uploading, fill in the Permissions Declaration Form (see `store/play-listing.md`). If Play rejects it, remove `modules/sms-listener` and the rest of the app keeps working (the paste flow stays).
 
 Before a store release: set your own `ios.bundleIdentifier` / `android.package` in `app.json`, replace the placeholder icons and splash in `assets/`, then build and submit with EAS (`eas build`, `eas submit`).
 

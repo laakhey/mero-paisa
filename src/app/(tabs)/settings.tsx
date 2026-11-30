@@ -9,6 +9,7 @@ import { Card, Chip, Divider, ListRow, Screen, SectionHeader, Segmented, Text } 
 import { confirmDestructive, notify } from '@/components/widgets';
 import { clearLedger, countTransactions, importTransactions, resetAllData, restoreBackupData } from '@/db/repositories';
 import { useQuery } from '@/db/store';
+import { useSmsSuggestions } from '@/hooks/sms-suggestions';
 import { parseBackup } from '@/lib/backup';
 import { exportBackup, exportTransactionsCsv } from '@/lib/export';
 import { parseTransactionsCsv } from '@/lib/import';
@@ -40,6 +41,7 @@ export default function SettingsScreen() {
   const db = useSQLiteContext();
   const { colors, currency, theme, appLock, lastBackupAt, resolvedNumberStyle, calendar, update } = useSettings();
   const sync = useSync();
+  const smsSuggestions = useSmsSuggestions();
   const [lockAvailable, setLockAvailable] = useState(false);
   const [pickingCurrency, setPickingCurrency] = useState(false);
   const { data: transactionCount = 0 } = useQuery(countTransactions);
@@ -55,6 +57,15 @@ export default function SettingsScreen() {
     // direction, so the lock cannot be switched off by someone else.
     if (await authenticate(next ? 'Confirm to enable app lock' : 'Confirm to disable app lock')) {
       await update('appLock', next);
+    }
+  };
+
+  const toggleSmsSuggestions = async (next: boolean) => {
+    const result = await smsSuggestions.toggle(next);
+    if (result === 'sms-denied') {
+      notify('SMS permission needed', 'Allow Mero Paisa to receive SMS in system settings to get suggestions.');
+    } else if (result === 'notifications-denied') {
+      notify('Notifications needed', 'Suggestions arrive as notifications. Allow them for Mero Paisa in system settings.');
     }
   };
 
@@ -421,6 +432,24 @@ export default function SettingsScreen() {
             />
           }
         />
+        {smsSuggestions.available ? (
+          <>
+            <Divider />
+            <ListRow
+              icon="bank"
+              title="Suggest from bank SMS"
+              subtitle="When a new bank or wallet alert arrives, offer to save it. Old messages are never read, and nothing leaves your phone"
+              trailing={
+                <Switch
+                  value={smsSuggestions.enabled}
+                  onValueChange={toggleSmsSuggestions}
+                  trackColor={{ true: colors.primary }}
+                  accessibilityLabel="Suggest from bank SMS"
+                />
+              }
+            />
+          </>
+        ) : null}
         <Divider />
         <ListRow icon="download" title="Export to CSV" subtitle="Share or save all transactions" onPress={exportCsv} />
         <Divider />

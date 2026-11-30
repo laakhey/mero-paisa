@@ -96,6 +96,9 @@ Data types collected:
 
 Not collected: location, contacts, photos, device IDs, app activity, crash logs, diagnostics.
 
+### SMS permission (Permissions Declaration Form)
+The Android build declares `RECEIVE_SMS` (not `READ_SMS`) for the opt-in *Suggest from bank SMS* setting. Google Play only allows SMS permissions for approved use cases; check the current "SMS and Call Log" policy and pick the exception closest to **SMS-based money management**. Describe it as: reads new incoming bank and wallet transaction alerts on the device to suggest a transaction the user confirms; off by default; messages are not stored, uploaded or shared. Attach a short video of turning the setting on and saving a suggestion. Data safety: SMS content is processed on the device only and not collected, so it is not declared as collected data. If the declaration is rejected, ship without `modules/sms-listener`.
+
 ### Account deletion
 - **In-app path:** Settings → Cloud sync → Delete account
 - **Web link:** the "Deleting your data and account" section of the privacy policy URL

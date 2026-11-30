@@ -17,6 +17,10 @@ The app stores the accounts, categories, labels, transactions, budgets and setti
 
 If you turn on **App lock**, your device's own fingerprint, face or passcode check is used. The app never receives or stores your biometric data.
 
+## Bank SMS suggestions (optional, Android)
+
+If you turn on **Settings → Suggest from bank SMS** and allow the SMS permission, the app looks at each **new** incoming SMS on your phone. If a message looks like a bank or wallet alert (for example "debited" or "credited" with an amount), the app shows a notification offering to save it as a transaction. The message is read on your device only: it is never uploaded, never stored by the app, and never shared. The app does not read your existing messages. A transaction is only saved if you open the suggestion and save it yourself. You can turn this off at any time in Settings or by removing the SMS permission in your phone's settings.
+
 ## Cloud sync (optional)
 
 Cloud sync is off until you sign in with Google from **Settings → Cloud sync**. When you sign in:
